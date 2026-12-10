@@ -7,6 +7,10 @@ import { defineConfig } from '#q-app/wrappers';
 import { fileURLToPath } from 'node:url';
 import { hslToRgb } from './scripts/hsl-to-rgb';
 import injectColorsFromEnv from './scripts/vite-plugin-colors-from-env';
+import {
+  configurePwaGenerateSWOptions,
+  resolveClientSourcemap,
+} from './scripts/pwa-sourcemaps.js';
 
 export default defineConfig((ctx) => {
   return {
@@ -68,7 +72,12 @@ export default defineConfig((ctx) => {
       // extendViteConf (viteConf) {},
       // viteVuePluginOptions: {},
 
-      sourcemap: 'hidden', // required for prod source maps to work in Sentry
+      // Source maps are Sentry-only diagnostics. Plain `yarn build` leaves
+      // them disabled so no `.map` reaches `dist/pwa` or `sw.js`. The
+      // `build:sentry` script enables hidden maps via BDB_SENTRY_SOURCE_MAPS
+      // and the sentry:sourcemaps driver uploads them before removing them
+      // from the public output.
+      sourcemap: resolveClientSourcemap(process.env.BDB_SENTRY_SOURCE_MAPS),
 
       vitePlugins: [
         [
@@ -222,14 +231,12 @@ export default defineConfig((ctx) => {
 
         return json;
       },
-      // useCredentialsForManifestTag: true,
-      // injectPwaMetaTags: false,
-      // extendPWACustomSWConf (esbuildConf) {},
+      // The helper keeps the project's API fallback exclusions and SW
+      // lifecycle settings, turns Workbox's own SW source map off, excludes
+      // every `*.map` from the glob, and filters map entries out of the
+      // precache manifest so `sw.js` only lists public, fetchable assets.
       extendGenerateSWOptions(cfg) {
-        cfg.globIgnores?.push('/api/*');
-        cfg.navigateFallbackDenylist = [/^\/api\//];
-        cfg.skipWaiting = true; // TODO: check if we could set this to false
-        cfg.clientsClaim = true; // TODO: check if we could set this to false. See https://web.dev/articles/service-worker-lifecycle#updates
+        configurePwaGenerateSWOptions(cfg);
       },
       // extendInjectManifestOptions (cfg) {}
     },
